@@ -38,6 +38,21 @@ Resources:
       SSESpecification:
         SSEEnabled: true
 
+  PromptGardenSeeds:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: seed_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: seed_id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
   PromptGardenGenerator:
     Type: AWS::Serverless::Function
     Properties:
@@ -49,6 +64,7 @@ Resources:
       Environment:
         Variables:
           CHALLENGES_TABLE: !Ref PromptGardenChallenges
+          SEEDS_TABLE: !Ref PromptGardenSeeds
           IMAGES_BUCKET: !Ref PromptGardenImages
           OPENAI_SECRET_ID: Open_AI_key
           AZURE_FOUNDRY_SECRET_ID: prompt-garden/azure-foundry
@@ -66,6 +82,10 @@ Resources:
               Action:
                 - dynamodb:PutItem
               Resource: !GetAtt PromptGardenChallenges.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:Scan
+              Resource: !GetAtt PromptGardenSeeds.Arn
             - Effect: Allow
               Action:
                 - s3:PutObject
@@ -89,6 +109,7 @@ Resources:
       Environment:
         Variables:
           CHALLENGES_TABLE: !Ref PromptGardenChallenges
+          SEEDS_TABLE: !Ref PromptGardenSeeds
           IMAGES_BUCKET: !Ref PromptGardenImages
       Policies:
         - Statement:
@@ -96,6 +117,10 @@ Resources:
               Action:
                 - dynamodb:Scan
               Resource: !GetAtt PromptGardenChallenges.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt PromptGardenSeeds.Arn
             - Effect: Allow
               Action:
                 - s3:GetObject
@@ -113,6 +138,9 @@ Outputs:
   ChallengesTableName:
     Description: DynamoDB table containing generated daily challenge records.
     Value: !Ref PromptGardenChallenges
+  SeedsTableName:
+    Description: DynamoDB table containing community prompt seeds for upcoming runs.
+    Value: !Ref PromptGardenSeeds
   ScheduledRuleName:
     Description: EventBridge rule that triggers the agent without user initiation.
     Value: !Ref PromptGardenGeneratorDailyCreativeRun

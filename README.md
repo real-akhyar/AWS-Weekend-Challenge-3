@@ -14,6 +14,8 @@ Each daily run stores:
 - A FLUX.2 Pro inspiration image.
 - The timestamp, event source, and model names used.
 
+Visitors can use **Plant a seed for tomorrow** on the public gallery. New submissions are stored in DynamoDB, and the next scheduled run prioritizes the three newest community seeds before filling any remaining slots with built-in seeds. Submitting a seed does not manually start generation.
+
 The public gallery shows the latest stored creation. Images remain private in S3; the gallery supplies a one-hour signed URL only when a visitor loads the page.
 
 ## Architecture
