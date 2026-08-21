@@ -1,0 +1,121 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Prompt Garden - an autonomous daily community prompt remix agent.
+
+Resources:
+  PromptGardenImages:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireGeneratedImages
+            Status: Enabled
+            ExpirationInDays: 30
+
+  PromptGardenChallenges:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: challenge_date
+          AttributeType: S
+      KeySchema:
+        - AttributeName: challenge_date
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  PromptGardenGenerator:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.lambda_handler
+      Runtime: python3.12
+      Timeout: 90
+      MemorySize: 1024
+      Environment:
+        Variables:
+          CHALLENGES_TABLE: !Ref PromptGardenChallenges
+          IMAGES_BUCKET: !Ref PromptGardenImages
+          OPENAI_SECRET_ID: Open_AI_key
+          AZURE_FOUNDRY_SECRET_ID: prompt-garden/azure-foundry
+          OPENAI_MODEL_ID: gpt-5-mini
+          FLUX_MODEL_ID: FLUX.2-pro
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource:
+                - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:Open_AI_key-*'
+                - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:prompt-garden/azure-foundry-*'
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource: !GetAtt PromptGardenChallenges.Arn
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+              Resource: !Sub '${PromptGardenImages.Arn}/daily/*'
+      Events:
+        DailyCreativeRun:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 8 * * ? *)
+            Enabled: true
+            Description: Generates Prompt Garden's autonomous creative challenge.
+
+  PromptGardenApp:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.app_handler
+      Runtime: python3.12
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          CHALLENGES_TABLE: !Ref PromptGardenChallenges
+          IMAGES_BUCKET: !Ref PromptGardenImages
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Scan
+              Resource: !GetAtt PromptGardenChallenges.Arn
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+              Resource: !Sub '${PromptGardenImages.Arn}/daily/*'
+      FunctionUrlConfig:
+        AuthType: NONE
+
+Outputs:
+  FunctionName:
+    Description: Lambda function that creates the daily Prompt Garden output.
+    Value: !Ref PromptGardenGenerator
+  ImagesBucketName:
+    Description: Private S3 bucket containing generated inspiration images.
+    Value: !Ref PromptGardenImages
+  ChallengesTableName:
+    Description: DynamoDB table containing generated daily challenge records.
+    Value: !Ref PromptGardenChallenges
+  ScheduledRuleName:
+    Description: EventBridge rule that triggers the agent without user initiation.
+    Value: !Ref PromptGardenGeneratorDailyCreativeRun
+  AppUrl:
+    Description: Public Prompt Garden gallery URL.
+    Value: !GetAtt PromptGardenAppUrl.FunctionUrl
